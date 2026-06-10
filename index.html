@@ -2,25 +2,6 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<script>
-// ── Cache-buster automatique avec protection des sauvegardes ──
-(function() {
-  var VERSION = "4";
-  var stored = localStorage.getItem('osteo_version');
-  if (stored !== VERSION) {
-    // Vérifier s'il y a des consultations non envoyées
-    var backups = JSON.parse(localStorage.getItem('osteo_backups') || '[]');
-    if (backups.length > 0) {
-      // Ne pas recharger — afficher un avertissement au chargement
-      localStorage.setItem('osteo_pending_update', VERSION);
-    } else {
-      localStorage.setItem('osteo_version', VERSION);
-      var url = window.location.href.split('?')[0] + '?v=' + VERSION;
-      window.location.replace(url);
-    }
-  }
-})();
-</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Consultation Ostéopathique</title>
 <style>
@@ -531,6 +512,12 @@ textarea { resize: vertical; min-height: 80px; }
 // ── URL du Apps Script Web App (à remplacer après déploiement) ──
 // URL chargée depuis la configuration
 function getScriptUrl() {
+  // Si servi par Apps Script, l'URL courante EST l'URL du script
+  var loc = window.location.href;
+  if (loc.indexOf('script.google.com') !== -1) {
+    return loc.split('?')[0];
+  }
+  // Sinon : URL configurée manuellement (mode file://)
   return localStorage.getItem('osteo_script_url') || '';
 }
 
@@ -750,12 +737,13 @@ function soumettre() {
   });
 }
 
-// ── Envoi fetch no-cors (suit les redirections Apps Script) ──
+// ── Envoi fetch (même origine quand servi par Apps Script) ──
 function envoyerFetch(scriptUrl, data, onDone) {
   const encoded = encodeURIComponent(JSON.stringify(data));
   const url = scriptUrl + '?data=' + encoded;
 
   if (url.length > 7500) {
+    console.warn('[Osteo] URL trop longue, envoi JSONP');
     envoyerJSONP(scriptUrl, data,
       function() { onDone(true); },
       function() { onDone(false); }
@@ -763,10 +751,16 @@ function envoyerFetch(scriptUrl, data, onDone) {
     return;
   }
 
-  fetch(url, { method: 'GET', mode: 'no-cors', redirect: 'follow' })
-    .then(function() {
-      console.log('[Osteo] fetch no-cors OK');
-      onDone(true);
+  fetch(url)
+    .then(function(resp) { return resp.json(); })
+    .then(function(result) {
+      if (result && result.status === 'ok') {
+        console.log('[Osteo] Enregistrement OK');
+        onDone(true);
+      } else {
+        console.error('[Osteo] Erreur serveur : ' + (result ? result.message : '?'));
+        onDone(false);
+      }
     })
     .catch(function(err) {
       console.error('[Osteo] fetch erreur : ' + err.message);
@@ -852,9 +846,9 @@ function toggleConfig() {
   panel.style.display = isVisible ? 'none' : 'block';
   if (!isVisible) {
     const saved = localStorage.getItem('osteo_script_url') || '';
-    document.getElementById('config-url').value = saved;
+    document.getElementById('config-url').value = '';
     document.getElementById('config-status').textContent =
-      saved ? '✅ URL configurée : ' + saved.substring(0,50) + '...' : '⚠️ Aucune URL configurée';
+      saved ? '✅ URL actuelle : ' + saved.substring(0,50) + '...' : '⚠️ Aucune URL configurée';
   }
 }
 
