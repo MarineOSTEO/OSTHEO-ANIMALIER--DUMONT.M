@@ -1,389 +1,995 @@
-// ============================================================
-// OSTÉOPATHIE ANIMALE — Apps Script
-// ============================================================
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Consultation Ostéopathique</title>
+<style>
+:root {
+  --bleu: #2C3E6B; --bleu-clair: #4a6fa5; --vert: #27ae60;
+  --orange: #e67e22; --rouge: #e74c3c; --gris: #f5f5f5;
+  --blanc: #ffffff; --texte: #2c3e50; --border: #ddd;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #f0f2f5; color: var(--texte); min-height: 100vh; }
 
-const CONFIG = {
-  DOSSIER_BASE_ID:       "COLLER_ID_DOSSIER_BASE",
-  DOSSIER_PATHO_ID:      "COLLER_ID_DOSSIER_PATHO",
-  DOSSIER_COMPOSITES_ID: "COLLER_ID_DOSSIER_COMPOSITES",
-  ONGLET_DATA:           "Consultations",
-  IMG_W: 1080,
-  IMG_H:  675,
-  BASE_FICHIERS: {
-    "Canin": { D: "CANIN_base_D.PNG", G: "CANIN_base_G.PNG" },
-    "Felin": { D: "FELIN_base_D.PNG", G: "FELIN_base_G.PNG" },
-    "Equin": { D: "EQUIN_base_D.PNG", G: "EQUIN_base_G.PNG" },
-  },
+/* ── HEADER ── */
+#app-header {
+  background: var(--bleu); color: white; padding: 14px 16px;
+  display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,.3);
+}
+#app-header h1 { font-size: 17px; font-weight: 600; }
+#step-indicator { font-size: 13px; opacity: .8; }
+
+/* ── PROGRESS BAR ── */
+#progress-bar { height: 4px; background: rgba(255,255,255,.3); }
+#progress-fill { height: 100%; background: #4ecdc4; transition: width .3s ease; width: 0%; }
+
+/* ── CONTENU ── */
+#content { max-width: 600px; margin: 0 auto; padding: 16px; }
+
+/* ── CARTES ── */
+.card {
+  background: var(--blanc); border-radius: 12px;
+  padding: 20px; margin-bottom: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.08);
+}
+.card-title {
+  font-size: 15px; font-weight: 700; color: var(--bleu);
+  margin-bottom: 16px; padding-bottom: 10px;
+  border-bottom: 2px solid var(--gris);
+  display: flex; align-items: center; gap: 8px;
+}
+
+/* ── SECTIONS ── */
+.section { display: none; }
+.section.active { display: block; }
+
+/* ── CHAMPS ── */
+.field { margin-bottom: 16px; }
+.field label {
+  display: block; font-size: 13px; font-weight: 600;
+  color: #555; margin-bottom: 6px;
+}
+.field label .req { color: var(--rouge); margin-left: 2px; }
+input[type=text], input[type=tel], input[type=email], input[type=date],
+select, textarea {
+  width: 100%; padding: 12px; border: 1.5px solid var(--border);
+  border-radius: 8px; font-size: 15px; background: var(--blanc);
+  transition: border-color .2s;
+  -webkit-appearance: none;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none; border-color: var(--bleu-clair);
+  box-shadow: 0 0 0 3px rgba(74,111,165,.15);
+}
+textarea { resize: vertical; min-height: 80px; }
+
+/* ── RADIO / CHECKBOX ── */
+.radio-group, .check-group {
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+.radio-btn, .check-btn {
+  flex: 0 0 auto; padding: 10px 16px;
+  border: 1.5px solid var(--border); border-radius: 20px;
+  font-size: 14px; cursor: pointer; background: var(--gris);
+  transition: all .2s; user-select: none;
+}
+.radio-btn.selected, .check-btn.selected {
+  background: var(--bleu); color: white; border-color: var(--bleu);
+}
+.check-btn { border-radius: 8px; }
+
+/* ── LISTE PATHO ── */
+.patho-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 6px;
+}
+.patho-item {
+  padding: 8px 10px; border: 1.5px solid var(--border);
+  border-radius: 8px; font-size: 12px; cursor: pointer;
+  background: var(--gris); text-align: center;
+  transition: all .15s;
+}
+.patho-item.selected {
+  background: #e8f4fd; border-color: var(--bleu-clair);
+  color: var(--bleu); font-weight: 600;
+}
+
+/* ── BOUTONS NAV ── */
+.nav-btns {
+  display: flex; gap: 10px; margin-top: 20px;
+}
+.btn {
+  flex: 1; padding: 14px; border: none; border-radius: 10px;
+  font-size: 16px; font-weight: 600; cursor: pointer;
+  transition: all .2s;
+}
+.btn-next { background: var(--bleu); color: white; }
+.btn-next:active { background: #1a2b4a; }
+.btn-prev { background: var(--gris); color: var(--texte); flex: 0 0 100px; }
+.btn-submit { background: var(--vert); color: white; }
+
+/* ── RECAP PATHO ── */
+.patho-recap {
+  background: #f8f9ff; border: 1px solid #dde; border-radius: 8px;
+  padding: 12px; margin-top: 8px; font-size: 13px; min-height: 40px;
+}
+.patho-tag {
+  display: inline-block; background: var(--bleu); color: white;
+  border-radius: 12px; padding: 3px 10px; margin: 2px; font-size: 12px;
+}
+
+/* ── SPINNER ── */
+#spinner {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,.5); z-index: 999;
+  align-items: center; justify-content: center; flex-direction: column;
+}
+#spinner.show { display: flex; }
+.spinner-box {
+  background: white; border-radius: 16px; padding: 32px 40px;
+  text-align: center;
+}
+.spinner-circle {
+  width: 48px; height: 48px; border: 4px solid #ddd;
+  border-top-color: var(--bleu); border-radius: 50%;
+  animation: spin 1s linear infinite; margin: 0 auto 16px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── SUCCESS ── */
+#success {
+  display: none; text-align: center; padding: 40px 20px;
+}
+#success.show { display: block; }
+.success-icon { font-size: 64px; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+
+<div id="app-header">
+  <h1>🐾 Consultation Ostéopathique</h1>
+  <button onclick="toggleConfig()" style="background:rgba(255,255,255,.2);border:none;color:white;padding:6px 12px;border-radius:6px;font-size:13px;cursor:pointer;">⚙️</button>
+  <span id="step-indicator">Étape 1 / 7</span>
+</div>
+
+<!-- ══ PANNEAU CONFIGURATION ══ -->
+<div id="config-panel" style="display:none;background:#1a2b4a;color:white;padding:16px;">
+  <div style="max-width:600px;margin:0 auto;">
+    <h3 style="margin-bottom:12px;font-size:15px;">⚙️ Configuration</h3>
+    <div style="margin-bottom:12px;">
+      <label style="font-size:13px;opacity:.8;display:block;margin-bottom:6px;">
+        URL Apps Script (copiée depuis Google Apps Script → Déployer)
+      </label>
+      <input type="text" id="config-url" placeholder="https://script.google.com/macros/s/XXXXX/exec"
+        style="width:100%;padding:10px;border-radius:8px;border:none;font-size:13px;color:#333;">
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button onclick="saveConfig()"
+        style="flex:1;padding:10px;background:#27ae60;color:white;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">
+        ✅ Enregistrer
+      </button>
+      <button onclick="testConfig()"
+        style="flex:1;padding:10px;background:#e67e22;color:white;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">
+        🔗 Tester
+      </button>
+      <button onclick="toggleConfig()"
+        style="padding:10px 16px;background:rgba(255,255,255,.2);color:white;border:none;border-radius:8px;font-size:14px;cursor:pointer;">
+        ✕
+      </button>
+    </div>
+    <div id="config-status" style="margin-top:10px;font-size:13px;opacity:.8;"></div>
+  </div>
+</div>
+<div id="progress-bar"><div id="progress-fill"></div></div>
+
+<!-- ══ BANNIÈRE MISE À JOUR EN ATTENTE ══ -->
+<div id="banner-update" style="display:none;background:#e67e22;color:white;padding:12px 16px;text-align:center;font-size:14px;font-weight:600;">
+  ⚠️ <span id="banner-msg"></span><br>
+  <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;">
+    <button onclick="envoyerEtMettrAJour()"
+      style="padding:8px 16px;background:white;color:#e67e22;border:none;border-radius:8px;font-weight:700;cursor:pointer;">
+      📤 Envoyer maintenant
+    </button>
+    <button onclick="ignorerMiseAJour()"
+      style="padding:8px 16px;background:rgba(255,255,255,0.3);color:white;border:none;border-radius:8px;font-weight:600;cursor:pointer;">
+      Plus tard
+    </button>
+  </div>
+</div>
+
+<div id="content">
+
+<!-- ══ SECTION 1 : PROPRIÉTAIRE ══ -->
+<div class="section active" id="sec-1">
+  <div class="card">
+    <div class="card-title">👤 Propriétaire</div>
+
+    <div class="field">
+      <label>Civilité <span class="req">*</span></label>
+      <div class="radio-group" id="civ-group">
+        <div class="radio-btn" data-val="M.">M.</div>
+        <div class="radio-btn" data-val="Mme">Mme</div>
+        <div class="radio-btn" data-val="Dr">Dr</div>
+        <div class="radio-btn" data-val="Pr">Pr</div>
+      </div>
+      <input type="hidden" id="civilite">
+    </div>
+
+    <div class="field">
+      <label>Nom <span class="req">*</span></label>
+      <input type="text" id="nom-prop" placeholder="Nom du propriétaire">
+    </div>
+    <div class="field">
+      <label>Prénom</label>
+      <input type="text" id="prenom-prop" placeholder="Prénom">
+    </div>
+    <div class="field">
+      <label>Téléphone <span class="req">*</span></label>
+      <input type="tel" id="telephone" placeholder="06 00 00 00 00">
+    </div>
+    <div class="field">
+      <label>E-mail</label>
+      <input type="email" id="email" placeholder="email@exemple.fr">
+    </div>
+    <div class="field">
+      <label>Adresse</label>
+      <input type="text" id="adresse" placeholder="Adresse">
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="btn btn-next" onclick="nextSection(1)">Suivant →</button>
+  </div>
+</div>
+
+<!-- ══ SECTION 2 : ANIMAL ══ -->
+<div class="section" id="sec-2">
+  <div class="card">
+    <div class="card-title">🐾 Animal</div>
+
+    <div class="field">
+      <label>Nom de l'animal <span class="req">*</span></label>
+      <input type="text" id="nom-animal" placeholder="Nom de l'animal">
+    </div>
+    <div class="field">
+      <label>Espèce <span class="req">*</span></label>
+      <div class="radio-group" id="espece-group">
+        <div class="radio-btn" data-val="Canin">🐕 Canin</div>
+        <div class="radio-btn" data-val="Felin">🐈 Félin</div>
+        <div class="radio-btn" data-val="Equin">🐎 Équin</div>
+      </div>
+      <input type="hidden" id="espece">
+    </div>
+    <div class="field">
+      <label>Race</label>
+      <input type="text" id="race" placeholder="Race">
+    </div>
+    <div class="field">
+      <label>Âge</label>
+      <input type="text" id="age" placeholder="Ex: 3 ans, 18 mois">
+    </div>
+    <div class="field">
+      <label>Sexe</label>
+      <div class="radio-group" id="sexe-group">
+        <div class="radio-btn" data-val="Mâle">Mâle</div>
+        <div class="radio-btn" data-val="Femelle">Femelle</div>
+      </div>
+      <input type="hidden" id="sexe">
+    </div>
+    <div class="field">
+      <label>Stérilisation</label>
+      <div class="radio-group" id="steril-group">
+        <div class="radio-btn" data-val="Non stérilisé(e)">Non stérilisé(e)</div>
+        <div class="radio-btn" data-val="Stérilisé(e)">Stérilisé(e)</div>
+      </div>
+      <input type="hidden" id="sterilisation">
+    </div>
+    <div class="field">
+      <label>Date de consultation <span class="req">*</span></label>
+      <input type="date" id="date-consult">
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="btn btn-prev" onclick="prevSection(2)">← Retour</button>
+    <button class="btn btn-next" onclick="nextSection(2)">Suivant →</button>
+  </div>
+</div>
+
+<!-- ══ SECTION 3 : ANAMNÈSE ══ -->
+<div class="section" id="sec-3">
+  <div class="card">
+    <div class="card-title">📝 Motif & Anamnèse</div>
+
+    <div class="field">
+      <label>Motif de consultation <span class="req">*</span></label>
+      <textarea id="motif" placeholder="Pourquoi cette consultation ?"></textarea>
+    </div>
+    <div class="field">
+      <label>Comportement</label>
+      <textarea id="comportement" placeholder="Comportement général..."></textarea>
+    </div>
+    <div class="field">
+      <label>Provenance</label>
+      <div class="radio-group" id="prov-group">
+        <div class="radio-btn" data-val="Élevage">Élevage</div>
+        <div class="radio-btn" data-val="Refuge">Refuge</div>
+        <div class="radio-btn" data-val="Particulier">Particulier</div>
+        <div class="radio-btn" data-val="Naissance">Naissance</div>
+        <div class="radio-btn" data-val="Autre">Autre</div>
+      </div>
+      <input type="hidden" id="provenance">
+    </div>
+    <div class="field">
+      <label>Alimentation</label>
+      <textarea id="alimentation" placeholder="Type, fréquence..."></textarea>
+    </div>
+    <div class="field">
+      <label>Antécédents médicaux</label>
+      <textarea id="antecedents" placeholder="Maladies, opérations, traitements..."></textarea>
+    </div>
+    <div class="field">
+      <label>Milieu & rythme de vie</label>
+      <textarea id="milieu" placeholder="Appartement, jardin, activité..."></textarea>
+    </div>
+    <div class="field">
+      <label>Infos supplémentaires</label>
+      <textarea id="infos-sup" placeholder="Tout autre élément utile..."></textarea>
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="btn btn-prev" onclick="prevSection(3)">← Retour</button>
+    <button class="btn btn-next" onclick="nextSection(3)">Suivant →</button>
+  </div>
+</div>
+
+<!-- ══ SECTION 4 : OSTÉO-ARTICULAIRE ══ -->
+<div class="section" id="sec-4">
+  <div class="card">
+    <div class="card-title">🦴 Dysfonctions ostéo-articulaires</div>
+
+    <div class="field">
+      <label>Région concernée</label>
+      <div class="radio-group" id="region-group" style="flex-direction:column;gap:6px;">
+        <div class="radio-btn" data-val="tete" style="border-radius:8px;">🔵 Tête & Cervicales</div>
+        <div class="radio-btn" data-val="thorax" style="border-radius:8px;">🔵 Thoraciques & Côtes</div>
+        <div class="radio-btn" data-val="lombaire" style="border-radius:8px;">🔵 Lombaires</div>
+        <div class="radio-btn" data-val="bassin" style="border-radius:8px;">🔵 Bassin & Sacrum</div>
+        <div class="radio-btn" data-val="membresAV" style="border-radius:8px;">🔵 Membres antérieurs</div>
+        <div class="radio-btn" data-val="membresAR" style="border-radius:8px;">🔵 Membres postérieurs</div>
+        <div class="radio-btn" data-val="aucune" style="border-radius:8px;background:#fde8e8;border-color:#e74c3c;">⚪ Aucune</div>
+      </div>
+    </div>
+
+    <!-- Sous-groupes par région -->
+    <div id="zone-tete" style="display:none;margin-top:12px;">
+      <div class="field"><label>Tête & Cervicales — GAUCHE</label>
+        <div class="patho-grid" id="pg-tete-g"></div></div>
+      <div class="field"><label>Tête & Cervicales — DROIT</label>
+        <div class="patho-grid" id="pg-tete-d"></div></div>
+    </div>
+    <div id="zone-thorax" style="display:none;margin-top:12px;">
+      <div class="field"><label>Thoraciques — GAUCHE</label>
+        <div class="patho-grid" id="pg-thor-g"></div></div>
+      <div class="field"><label>Thoraciques — DROIT</label>
+        <div class="patho-grid" id="pg-thor-d"></div></div>
+      <div class="field"><label>Côtes & Sternum</label>
+        <div class="patho-grid" id="pg-cotes"></div></div>
+    </div>
+    <div id="zone-lombaire" style="display:none;margin-top:12px;">
+      <div class="field"><label>Lombaires — GAUCHE</label>
+        <div class="patho-grid" id="pg-lomb-g"></div></div>
+      <div class="field"><label>Lombaires — DROIT</label>
+        <div class="patho-grid" id="pg-lomb-d"></div></div>
+    </div>
+    <div id="zone-bassin" style="display:none;margin-top:12px;">
+      <div class="field"><label>Bassin — GAUCHE</label>
+        <div class="patho-grid" id="pg-bassin-g"></div></div>
+      <div class="field"><label>Bassin — DROIT</label>
+        <div class="patho-grid" id="pg-bassin-d"></div></div>
+    </div>
+    <div id="zone-membresAV" style="display:none;margin-top:12px;">
+      <div class="field"><label>Membres antérieurs — GAUCHE</label>
+        <div class="patho-grid" id="pg-av-g"></div></div>
+      <div class="field"><label>Membres antérieurs — DROIT</label>
+        <div class="patho-grid" id="pg-av-d"></div></div>
+    </div>
+    <div id="zone-membresAR" style="display:none;margin-top:12px;">
+      <div class="field"><label>Membres postérieurs — GAUCHE</label>
+        <div class="patho-grid" id="pg-ar-g"></div></div>
+      <div class="field"><label>Membres postérieurs — DROIT</label>
+        <div class="patho-grid" id="pg-ar-d"></div></div>
+    </div>
+
+    <div style="margin-top:16px;padding-top:12px;border-top:1px solid #eee;">
+      <label style="font-size:13px;font-weight:600;color:#555;display:block;margin-bottom:8px;">
+        Sélectionnées :</label>
+      <div class="patho-recap" id="osteo-recap">Aucune sélection</div>
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="btn btn-prev" onclick="prevSection(4)">← Retour</button>
+    <button class="btn btn-next" onclick="nextSection(4)">Suivant →</button>
+  </div>
+</div>
+
+<!-- ══ SECTION 5 : VISCÉRAL ══ -->
+<div class="section" id="sec-5">
+  <div class="card">
+    <div class="card-title">🫀 Dysfonctions viscérales & organes</div>
+    <div class="patho-grid" id="pg-visc"></div>
+    <div style="margin-top:16px;padding-top:12px;border-top:1px solid #eee;">
+      <div class="patho-recap" id="visc-recap">Aucune sélection</div>
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="btn btn-prev" onclick="prevSection(5)">← Retour</button>
+    <button class="btn btn-next" onclick="nextSection(5)">Suivant →</button>
+  </div>
+</div>
+
+<!-- ══ SECTION 6 : MUSCULAIRE ══ -->
+<div class="section" id="sec-6">
+  <div class="card">
+    <div class="card-title">💪 Dysfonctions musculaires</div>
+    <div class="field"><label>DROIT</label>
+      <div class="patho-grid" id="pg-musc-d"></div></div>
+    <div class="field" style="margin-top:12px;"><label>GAUCHE</label>
+      <div class="patho-grid" id="pg-musc-g"></div></div>
+    <div style="margin-top:16px;padding-top:12px;border-top:1px solid #eee;">
+      <div class="patho-recap" id="musc-recap">Aucune sélection</div>
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="btn btn-prev" onclick="prevSection(6)">← Retour</button>
+    <button class="btn btn-next" onclick="nextSection(6)">Suivant →</button>
+  </div>
+</div>
+
+<!-- ══ SECTION 7 : CONCLUSION ══ -->
+<div class="section" id="sec-7">
+  <div class="card">
+    <div class="card-title">📋 Observations & Conclusion</div>
+
+    <div class="field">
+      <label>Observations statiques & dynamiques</label>
+      <textarea id="observations" placeholder="Posture, démarche, asymétries..."></textarea>
+    </div>
+    <div class="field">
+      <label>Notes supplémentaires</label>
+      <textarea id="notes-sup" placeholder="Observations complémentaires..."></textarea>
+    </div>
+    <div class="field">
+      <label>Conseils donnés</label>
+      <textarea id="conseils" placeholder="Conseils au propriétaire..."></textarea>
+    </div>
+    <div class="field">
+      <label>Prochaine visite dans</label>
+      <div class="radio-group" id="visite-group">
+        <div class="radio-btn" data-val="2 semaines">2 sem.</div>
+        <div class="radio-btn" data-val="1 mois">1 mois</div>
+        <div class="radio-btn" data-val="2 mois">2 mois</div>
+        <div class="radio-btn" data-val="3 mois">3 mois</div>
+        <div class="radio-btn" data-val="6 mois">6 mois</div>
+        <div class="radio-btn" data-val="1 an">1 an</div>
+        <div class="radio-btn" data-val="Sur demande">Sur demande</div>
+      </div>
+      <input type="hidden" id="prochaine-visite">
+    </div>
+    <div class="field">
+      <label>Infos post-consultation</label>
+      <textarea id="infos-post" placeholder="Réactions observées après la séance..."></textarea>
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="btn btn-prev" onclick="prevSection(7)">← Retour</button>
+    <button class="btn btn-submit" onclick="soumettre()">✅ Enregistrer</button>
+  </div>
+</div>
+
+<!-- ══ SUCCÈS ══ -->
+<div id="success">
+  <div class="success-icon">✅</div>
+  <h2 style="color:#27ae60;margin-bottom:8px;">Consultation enregistrée !</h2>
+  <p style="color:#666;margin-bottom:24px;">Les données ont été sauvegardées.</p>
+  <button class="btn btn-next" style="max-width:200px;margin:0 auto;"
+    onclick="nouvelleConsultation()">+ Nouvelle consultation</button>
+</div>
+
+</div><!-- /content -->
+
+<!-- ══ SPINNER ══ -->
+<div id="spinner">
+  <div class="spinner-box">
+    <div class="spinner-circle"></div>
+    <p style="color:#555;font-weight:600;">Enregistrement en cours...</p>
+  </div>
+</div>
+
+<script>
+// ── URL du Apps Script Web App (à remplacer après déploiement) ──
+// URL chargée depuis la configuration
+function getScriptUrl() {
+  // Si servi par Apps Script, l'URL courante EST l'URL du script
+  var loc = window.location.href;
+  if (loc.indexOf('script.google.com') !== -1) {
+    return loc.split('?')[0];
+  }
+  // Sinon : URL configurée manuellement (mode file://)
+  return localStorage.getItem('osteo_script_url') || '';
+}
+
+const TOTAL_SECTIONS = 7;
+let currentSection = 1;
+
+// ── Données pathologies ──
+const PATHOS = {
+  'tete-g':    ['Cranien','ATMG','C0Rg','C1Rg','C2ERSg','C3ERSg','C4ERSg','C5ERSg','C6ERSg','C7ERSg','Oshyoide'],
+  'tete-d':    ['Cranien','ATMD','C0Rd','C1Rd','C2ERSd','C3ERSd','C4ERSd','C5ERSd','C6ERSd','C7ERSd','Oshyoide'],
+  'thor-g':    ['T1ERSg','T1FRSg','T2ERSg','T2FRSg','T3ERSg','T3FRSg','T4ERSg','T4FRSg','T5ERSg','T5FRSg',
+                'T6ERSg','T6FRSg','T7ERSg','T7FRSg','T8ERSg','T8FRSg','T9ERSg','T9FRSg','T10ERSg','T10FRSg',
+                'T11ERSg','T11FRSg','T12ERSg','T12FRSg','T13ERSg','T13FRSg'],
+  'thor-d':    ['T1ERSd','T1FRSd','T2ERSd','T2FRSd','T3ERSd','T3FRSd','T4ERSd','T4FRSd','T5ERSd','T5FRSd',
+                'T6ERSd','T6FRSd','T7ERSd','T7FRSd','T8ERSd','T8FRSd','T9ERSd','T9FRSd','T10ERSd','T10FRSd',
+                'T11ERSd','T11FRSd','T12ERSd','T12FRSd','T13ERSd','T13FRSd'],
+  'cotes':     ['K1','K2','K3','K4','K5','K6','K7','K8','K9','K10','K11','K12','K13','Sternum'],
+  'lomb-g':    ['L1ERSg','L1FRSg','L2ERSg','L2FRSg','L3ERSg','L3FRSg','L4ERSg','L4FRSg',
+                'L5ERSg','L5FRSg','L6ERSg','L6FRSg','L7ERSg','L7FRSg'],
+  'lomb-d':    ['L1ERSd','L1FRSd','L2ERSd','L2FRSd','L3ERSd','L3FRSd','L4ERSd','L4FRSd',
+                'L5ERSd','L5FRSd','L6ERSd','L6FRSd','L7ERSd','L7FRSd'],
+  'bassin-g':  ['Sacro-iliaqueG','IliumG','CoccygiennesG','Symphyse-pelvienne','Coxo-femoraleG'],
+  'bassin-d':  ['Sacro-iliaqueD','IliumD','CoccygiennesD','Symphyse-pelvienne','Coxo-femoraleD'],
+  'av-g':      ['Scapulo-thoraciqueG','Scapulo-humeraleG','Humero-antebrachialeG','CarpeG','PisiformeG','MetacarpesG','Metacarpe-P1G','P1-P2G','P2-P3G'],
+  'av-d':      ['Scapulo-thoraciqueD','Scapulo-humeraleD','Humero-antebrachialeD','CarpeD','PisiformeD','MetacarpesD','Metacarpe-P1D','P1-P2D','P2-P3D'],
+  'ar-g':      ['GrassetG','JarretG','MetatarseG','Metatarse-P1G','P1-P2postG','P2-P3postG'],
+  'ar-d':      ['GrassetD','JarretD','MetatarseD','Metatarse-P1D','P1-P2postD','P2-P3postD'],
+  'visc':      ['Thyroides','Oesophage','Trachee','Estomac','Poumons','Pericarde','Foie','Rate',
+                'Pancreas','Duodenum','Jejunum','Caecum','Côlon','Côlon-flottant','Rectum',
+                'ReinG','ReinD','Vessie','Uterus','OvaireG','OvaireD','Testicules','Symphyse-pelvienne'],
+  'musc-d':    ['Muscles-crane','Muscles-face','Muscles-nuque','Brachio-cephalique','Sterno-cephalique','Pectoral-descendant','Pectoral-transverse','Pectoral-ascendant','Splenius','Trapeze-cervical','Trapeze-thoracique','Triceps-brachial','Biceps-brachial','Flechisseurs-carpe','Extenseurs-carpe','Flechisseurs-doigt','Extenseurs-doigts','Erector-Spinae','Intercostaux','Oblique-externe-abdomen','Abdominaux-ilio-psoas','Fessiers','Quadriceps-femoral','Femoraux-caudaux','Gastrocnemien','Tibial-cranial','Flechisseurs-pieds','Extenseurs-pieds','Releveur-queue','Diaphragme'],
+  'musc-g':    ['Muscles-crane','Muscles-face','Muscles-nuque','Brachio-cephalique','Sterno-cephalique',
+                'Pectoral-descendant','Pectoral-transverse','Pectoral-ascendant','Splenius',
+                'Trapeze-cervical','Trapeze-thoracique','Triceps-brachial','Biceps-brachial',
+                'Flechisseurs-carpe','Extenseurs-carpe','Flechisseurs-doigt','Extenseurs-doigts',
+                'Erector-Spinae','Intercostaux','Oblique-externe-abdomen','Abdominaux-ilio-psoas',
+                'Fessiers','Quadriceps-femoral','Femoraux-caudaux','Gastrocnemien','Tibial-cranial',
+                'Flechisseurs-pieds','Extenseurs-pieds','Releveur-queue','Diaphragme'],
 };
 
-// ============================================================
-// MENU
-// ============================================================
+const selections = {};  // grille-id → Set de valeurs sélectionnées
 
-function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu("🐾 Ostéopathie")
-    .addItem("1 — Remplir INDEX", "remplirIndex")
-    .addSeparator()
-    .addItem("2 — Générer composite — ligne active",     "genererCompositeLigneActive")
-    .addItem("2 — Générer composites — toutes lignes X", "genererTousLesComposites")
-    .addToUi();
-}
-
-// ============================================================
-// RÉCEPTION GET (depuis le questionnaire HTML)
-// ============================================================
-
-function doGet(e) {
-  Logger.log("=== doGet appelé ===");
-
-  // Pas de paramètre data -> réponse simple (test de connexion)
-  if (!e || !e.parameter || !e.parameter.data) {
-    Logger.log("Ping - service actif");
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "ok", message: "Service actif" }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-
-  // Paramètre data présent -> enregistrer la consultation
-  Logger.log("Enregistrement consultation");
-  try {
-    const data = JSON.parse(decodeURIComponent(e.parameter.data));
-    Logger.log("nomAnimal : " + data.nomAnimal);
-    Logger.log("espece : "    + data.espece);
-
-    const sheet = SpreadsheetApp.getActiveSpreadsheet()
-                                .getSheetByName(CONFIG.ONGLET_DATA);
-    ecrireLigne(sheet, data);
-
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "ok" }))
-      .setMimeType(ContentService.MimeType.JSON);
-
-  } catch(err) {
-    Logger.log("Erreur doGet : " + err.message);
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "error", message: err.message }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
-
-// ============================================================
-// ÉCRITURE D'UNE LIGNE DANS LE SHEET
-// ============================================================
-
-function ecrireLigne(sheet, data) {
-  const now = new Date();
-  const dateStr = Utilities.formatDate(now, Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm");
-
-  const row = [
-    dateStr,                     //  1 A - Horodateur
-    data.civilite         || "", //  2 B - Civilité
-    data.nomProprietaire  || "", //  3 C - Nom propriétaire
-    data.prenomProprietaire||"", //  4 D - Prénom
-    data.adresse          || "", //  5 E - Adresse
-    data.telephone        || "", //  6 F - Téléphone
-    data.email            || "", //  7 G - Email
-    data.nomAnimal        || "", //  8 H - Nom animal
-    data.espece           || "", //  9 I - Espèce
-    data.race             || "", // 10 J - Race
-    data.age              || "", // 11 K - Âge
-    data.sexe             || "", // 12 L - Sexe
-    data.sterilisation    || "", // 13 M - Stérilisation
-    data.dateConsultation || "", // 14 N - Date consultation
-    data.motif            || "", // 15 O - Motif
-    data.comportement     || "", // 16 P - Comportement
-    data.provenance       || "", // 17 Q - Provenance
-    data.alimentation     || "", // 18 R - Alimentation
-    data.antecedents      || "", // 19 S - Antécédents
-    data.milieu           || "", // 20 T - Milieu
-    data.infosSup         || "", // 21 U - Infos sup
-    data.infosPost        || "", // 22 V - Infos post
-    data.observations     || "", // 23 W - Observations
-    data.notesSup         || "", // 24 X - Notes sup
-    data.osteoG           || "", // 25 Y - [G] Ostéo
-    data.osteoD           || "", // 26 Z - [D] Ostéo
-    data.visceral         || "", // 27 AA - Viscéral
-    data.musculaireD      || "", // 28 AB - [D] Musc
-    data.musculaireG      || "", // 29 AC - [G] Musc
-    "",                          // 30 AD - Total patho (formule)
-    "",                          // 31 AE - Noms fichiers (formule)
-    data.conseils         || "", // 32 AF - Conseils
-    data.prochaineVisite  || "", // 33 AG - Prochaine visite
-    "",                          // 34 AH - COMPOSITE_D
-    "",                          // 35 AI - COMPOSITE_G
-    "",                          // 36 AJ - À GÉNÉRER
-  ];
-
-  sheet.appendRow(row);
-  const newRow = sheet.getLastRow();
-
-  // Formule Total pathologies (col 30 = AD)
-  sheet.getRange(newRow, 30).setFormula(
-    "=TRIM(IFERROR(REGEXREPLACE(" +
-    "IF(Y" + newRow + "<>\"\",Y" + newRow + ",\"\")&" +
-    "IF(AND(Y" + newRow + "<>\"\",Z" + newRow + "<>\"\"),\",\",\"\")&" +
-    "IF(Z" + newRow + "<>\"\",Z" + newRow + ",\"\")&" +
-    "IF(AND(OR(Y" + newRow + "<>\"\",Z" + newRow + "<>\"\"),AA" + newRow + "<>\"\"),\",\",\"\")&" +
-    "IF(AA" + newRow + "<>\"\",AA" + newRow + ",\"\")&" +
-    "IF(AND(OR(Y" + newRow + "<>\"\",Z" + newRow + "<>\"\",AA" + newRow + "<>\"\"),AB" + newRow + "<>\"\"),\",\",\"\")&" +
-    "IF(AB" + newRow + "<>\"\",AB" + newRow + ",\"\")&" +
-    "IF(AND(OR(Y" + newRow + "<>\"\",Z" + newRow + "<>\"\",AA" + newRow + "<>\"\",AB" + newRow + "<>\"\"),AC" + newRow + "<>\"\"),\",\",\"\")&" +
-    "IF(AC" + newRow + "<>\"\",AC" + newRow + ",\"\")," +
-    "\"^,|,$\",\"\"),\"\"))"
-  );
-
-  // Formule Noms fichiers PNG (col 31 = AE)
-  sheet.getRange(newRow, 31).setFormula(
-    "=IF(OR(AD" + newRow + "=\"\",I" + newRow + "=\"\"),\"\"," +
-    "UPPER(I" + newRow + ")&\"_\"&" +
-    "SUBSTITUTE(SUBSTITUTE(TRIM(AD" + newRow + "),\" \",\"\"),\",\"," +
-    "\".PNG,\"&UPPER(I" + newRow + ")&\"_\")&\".PNG\")"
-  );
-
-  // Générer les composites
-  Utilities.sleep(2000); // attendre que les formules soient calculées
-  const rowData = sheet.getRange(newRow, 1, 1, 36).getValues()[0];
-  genererCompositeLigne(sheet, newRow, rowData);
-}
-
-// ============================================================
-// INDEX
-// ============================================================
-
-function remplirIndex() {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("INDEX");
-  if (!sheet) {
-    SpreadsheetApp.getUi().alert("❌ Onglet INDEX introuvable !");
-    return;
-  }
-
-  const dict = {};
-  scannerDossier(CONFIG.DOSSIER_BASE_ID,  dict);
-  scannerDossier(CONFIG.DOSSIER_PATHO_ID, dict);
-
-  const lastRow = sheet.getLastRow();
-  let trouves = 0;
-  const manquants = [];
-
-  for (let i = 3; i <= lastRow; i++) {
-    const nom = String(sheet.getRange(i, 1).getValue()).trim();
-    if (!nom || nom === "undefined") continue;
-    if (dict[nom]) {
-      sheet.getRange(i, 2).setValue(dict[nom]);
-      trouves++;
-    } else {
-      manquants.push(nom);
-    }
-  }
-
-  SpreadsheetApp.getUi().alert(
-    "✅ IDs remplis : " + trouves +
-    (manquants.length
-      ? "\n⚠️ Non trouvés : " + manquants.length
-      : "\n🎉 Tout est complet !")
-  );
-}
-
-function scannerDossier(dossierId, dict) {
-  try {
-    const dossier  = DriveApp.getFolderById(dossierId);
-    const fichiers = dossier.getFiles();
-    while (fichiers.hasNext()) {
-      const f = fichiers.next();
-      dict[f.getName()] = f.getId();
-    }
-  } catch(e) {
-    Logger.log("Erreur dossier " + dossierId + " : " + e.message);
-  }
-}
-
-// ============================================================
-// GÉNÉRATION COMPOSITES
-// ============================================================
-
-function genererTousLesComposites() {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet()
-                              .getSheetByName(CONFIG.ONGLET_DATA);
-  const data  = sheet.getDataRange().getValues();
-  let count   = 0;
-  for (let i = 1; i < data.length; i++) {
-    if (String(data[i][35]).trim().toUpperCase() === "X") {
-      genererCompositeLigne(sheet, i + 1, data[i]);
-      count++;
-    }
-  }
-  SpreadsheetApp.getUi().alert("✅ Composites générés pour " + count + " ligne(s).");
-}
-
-function genererCompositeLigneActive() {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet()
-                              .getSheetByName(CONFIG.ONGLET_DATA);
-  const row   = sheet.getActiveCell().getRow();
-  if (row < 2) {
-    SpreadsheetApp.getUi().alert("Sélectionne une ligne de données.");
-    return;
-  }
-  const data = sheet.getRange(row, 1, 1, 36).getValues()[0];
-  genererCompositeLigne(sheet, row, data);
-  SpreadsheetApp.getUi().alert("✅ Composites générés pour la ligne " + row + ".");
-}
-
-function genererCompositeLigne(sheet, rowNum, rowData) {
-  const espece      = String(rowData[8]).trim();
-  const dateConsult = rowData[13];
-  const nomAnimal   = String(rowData[7]).trim();
-
-  // Calculer les noms de fichiers directement
-  const osteoG  = String(rowData[24] || "").trim();
-  const osteoD  = String(rowData[25] || "").trim();
-  const visceral= String(rowData[26] || "").trim();
-  const muscD   = String(rowData[27] || "").trim();
-  const muscG   = String(rowData[28] || "").trim();
-
-  const totalPatho = [osteoG, osteoD, visceral, muscD, muscG]
-                      .filter(v => v).join(",");
-
-  if (!totalPatho || !espece) return;
-
-  const espPfx = espece.toUpperCase();
-  const nomsFichiers = totalPatho.split(",")
-    .map(p => espPfx + "_" + p.trim().replace(/ /g, "") + ".PNG")
-    .join(",");
-
-  const dateStr    = Utilities.formatDate(
-    new Date(dateConsult), Session.getScriptTimeZone(), "yyyyMMdd"
-  );
-  const nomDossier = dateStr + "_" + nomAnimal;
-  const dossierComposites = DriveApp.getFolderById(CONFIG.DOSSIER_COMPOSITES_ID);
-  const dossierConsult    = obtenirOuCreerDossier(dossierComposites, nomDossier);
-
-  const liste     = nomsFichiers.split(",").map(f => f.trim()).filter(f => f);
-  const fichiersD = liste.filter(f => !estFichierG(f));
-  const fichiersG = liste.filter(f =>  estFichierG(f));
-
-  Logger.log("Ligne " + rowNum + " | D:" + fichiersD.length + " G:" + fichiersG.length);
-
-  const urlD = genererComposite(espece, "D", fichiersD, dossierConsult, nomDossier);
-  const urlG = genererComposite(espece, "G", fichiersG, dossierConsult, nomDossier);
-
-  if (urlD) sheet.getRange(rowNum, 34).setValue(urlD);
-  if (urlG) sheet.getRange(rowNum, 35).setValue(urlG);
-}
-
-function genererComposite(espece, cote, listeFichiers, dossierDest, nomBase) {
-  const W = CONFIG.IMG_W;
-  const H = CONFIG.IMG_H;
-
-  const nomBaseFichier = CONFIG.BASE_FICHIERS[espece]
-                       ? CONFIG.BASE_FICHIERS[espece][cote]
-                       : null;
-  const blobBase = recupererBlob(nomBaseFichier, CONFIG.DOSSIER_BASE_ID);
-  if (!blobBase) {
-    Logger.log("Base introuvable : " + nomBaseFichier);
-    return null;
-  }
-
-  const blobsPatho = [];
-  for (const nom of listeFichiers) {
-    const b = recupererBlob(nom, CONFIG.DOSSIER_PATHO_ID);
-    if (b) blobsPatho.push(b);
-    else Logger.log("PATHO introuvable : " + nom);
-  }
-
-  const b64Base  = Utilities.base64Encode(blobBase.getBytes());
-  const b64Patho = blobsPatho.map(function(b) {
-    return Utilities.base64Encode(b.getBytes());
+// ── Initialiser une grille de pathologies ──
+function initGrid(containerId, pathosKey) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  if (!selections[pathosKey]) selections[pathosKey] = new Set();
+  container.innerHTML = '';
+  PATHOS[pathosKey].forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'patho-item' + (selections[pathosKey].has(p) ? ' selected' : '');
+    el.textContent = p;
+    el.onclick = () => {
+      if (selections[pathosKey].has(p)) {
+        selections[pathosKey].delete(p);
+        el.classList.remove('selected');
+      } else {
+        selections[pathosKey].add(p);
+        el.classList.add('selected');
+      }
+      updateRecap();
+    };
+    container.appendChild(el);
   });
-
-  const layerImgs = b64Patho.map(function(b, i) {
-    return '<img id="l' + i + '" src="data:image/png;base64,' + b + '" style="display:none">';
-  }).join("\n");
-
-  const drawLayers = b64Patho.map(function(_, i) {
-    return "ctx.drawImage(document.getElementById('l" + i + "'),0,0," + W + "," + H + ");";
-  }).join("\n");
-
-  const htmlContent =
-    "<!DOCTYPE html><html><body style=\"margin:0;padding:0;overflow:hidden\">" +
-    "<img id=\"b\" src=\"data:image/png;base64," + b64Base + "\" style=\"display:none\">" +
-    layerImgs +
-    "<canvas id=\"c\" width=\"" + W + "\" height=\"" + H + "\" style=\"display:block\"></canvas>" +
-    "<script>window.onload=function(){" +
-    "var c=document.getElementById('c');" +
-    "var ctx=c.getContext('2d');" +
-    "ctx.drawImage(document.getElementById('b'),0,0," + W + "," + H + ");" +
-    drawLayers +
-    "var img=document.createElement('img');" +
-    "img.src=c.toDataURL('image/png');" +
-    "img.style.cssText='width:100%;height:100%;display:block;';" +
-    "document.body.innerHTML='';" +
-    "document.body.appendChild(img);" +
-    "};<\/script>" +
-    "</body></html>";
-
-  const nomFichier = nomBase + "_" + espece + "_" + cote + ".html";
-  const blob       = Utilities.newBlob(htmlContent, MimeType.HTML, nomFichier);
-  const fichier    = dossierDest.createFile(blob);
-  fichier.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  return "https://drive.google.com/uc?id=" + fichier.getId();
 }
 
-// ============================================================
-// UTILITAIRES
-// ============================================================
+// ── Init toutes les grilles ──
+function initAllGrids() {
+  initGrid('pg-tete-g',  'tete-g');  initGrid('pg-tete-d',  'tete-d');
+  initGrid('pg-thor-g',  'thor-g');  initGrid('pg-thor-d',  'thor-d');
+  initGrid('pg-cotes',   'cotes');
+  initGrid('pg-lomb-g',  'lomb-g');  initGrid('pg-lomb-d',  'lomb-d');
+  initGrid('pg-bassin-g','bassin-g');initGrid('pg-bassin-d','bassin-d');
+  initGrid('pg-av-g',    'av-g');    initGrid('pg-av-d',    'av-d');
+  initGrid('pg-ar-g',    'ar-g');    initGrid('pg-ar-d',    'ar-d');
+  initGrid('pg-visc',    'visc');
+  initGrid('pg-musc-d',  'musc-d');  initGrid('pg-musc-g',  'musc-g');
+}
 
-function recupererBlob(nomFichier, dossierId) {
-  if (!nomFichier) return null;
+// ── Mise à jour des récaps ──
+function updateRecap() {
+  const osteoKeys = ['tete-g','tete-d','thor-g','thor-d','cotes','lomb-g','lomb-d','bassin-g','bassin-d','av-g','av-d','ar-g','ar-d'];
+  const osteoAll = [];
+  osteoKeys.forEach(k => { if(selections[k]) selections[k].forEach(v => osteoAll.push(v)); });
+  const re = document.getElementById('osteo-recap');
+  if (re) re.innerHTML = osteoAll.length ? osteoAll.map(v=>`<span class="patho-tag">${v}</span>`).join('') : 'Aucune sélection';
+
+  const viscAll = selections['visc'] ? [...selections['visc']] : [];
+  const rv = document.getElementById('visc-recap');
+  if (rv) rv.innerHTML = viscAll.length ? viscAll.map(v=>`<span class="patho-tag">${v}</span>`).join('') : 'Aucune sélection';
+
+  const muscAll = [];
+  if(selections['musc-d']) selections['musc-d'].forEach(v => muscAll.push('[D]'+v));
+  if(selections['musc-g']) selections['musc-g'].forEach(v => muscAll.push('[G]'+v));
+  const rm = document.getElementById('musc-recap');
+  if (rm) rm.innerHTML = muscAll.length ? muscAll.map(v=>`<span class="patho-tag">${v}</span>`).join('') : 'Aucune sélection';
+}
+
+// ── Radio boutons ──
+function initRadioGroup(groupId, hiddenId) {
+  const group = document.getElementById(groupId);
+  if (!group) return;
+  group.querySelectorAll('.radio-btn').forEach(btn => {
+    btn.onclick = () => {
+      group.querySelectorAll('.radio-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      document.getElementById(hiddenId).value = btn.dataset.val;
+      if (groupId === 'region-group') showRegion(btn.dataset.val);
+    };
+  });
+}
+
+function showRegion(val) {
+  ['tete','thorax','lombaire','bassin','membresAV','membresAR'].forEach(r => {
+    const el = document.getElementById('zone-'+r);
+    if (el) el.style.display = (val === r) ? 'block' : 'none';
+  });
+}
+
+// ── Navigation ──
+function showSection(n) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.getElementById('sec-'+n).classList.add('active');
+  document.getElementById('step-indicator').textContent = `Étape ${n} / ${TOTAL_SECTIONS}`;
+  document.getElementById('progress-fill').style.width = (n/TOTAL_SECTIONS*100)+'%';
+  window.scrollTo(0,0);
+  currentSection = n;
+}
+
+function nextSection(n) {
+  if (n === 1) {
+    if (!document.getElementById('civilite').value) { alert('Veuillez sélectionner une civilité'); return; }
+    if (!document.getElementById('nom-prop').value.trim()) { alert('Veuillez saisir le nom du propriétaire'); return; }
+    if (!document.getElementById('telephone').value.trim()) { alert('Veuillez saisir un téléphone'); return; }
+  }
+  if (n === 2) {
+    if (!document.getElementById('nom-animal').value.trim()) { alert('Veuillez saisir le nom de l\'animal'); return; }
+    if (!document.getElementById('espece').value) { alert('Veuillez sélectionner une espèce'); return; }
+    if (!document.getElementById('date-consult').value) { alert('Veuillez saisir la date de consultation'); return; }
+  }
+  if (n === 3 && !document.getElementById('motif').value.trim()) {
+    alert('Veuillez saisir le motif de consultation'); return;
+  }
+  showSection(n+1);
+}
+
+function prevSection(n) { showSection(n-1); }
+
+// ── Collecte des données ──
+function collectData() {
+  const osteoG = [], osteoD = [];
+  ['tete-g','lomb-g','bassin-g','av-g','ar-g','thor-g'].forEach(k => {
+    if(selections[k]) selections[k].forEach(v => osteoG.push(v));
+  });
+  ['tete-d','lomb-d','bassin-d','av-d','ar-d','thor-d','cotes'].forEach(k => {
+    if(selections[k]) selections[k].forEach(v => osteoD.push(v));
+  });
+  const viscArr = selections['visc'] ? [...selections['visc']] : [];
+  const muscArrD = selections['musc-d'] ? [...selections['musc-d']] : [];
+  const muscArrG = selections['musc-g'] ? [...selections['musc-g']] : [];
+
+  return {
+    civilite:          document.getElementById('civilite').value,
+    nomProprietaire:   document.getElementById('nom-prop').value.trim(),
+    prenomProprietaire:document.getElementById('prenom-prop').value.trim(),
+    adresse:           document.getElementById('adresse').value.trim(),
+    telephone:         document.getElementById('telephone').value.trim(),
+    email:             document.getElementById('email').value.trim(),
+    nomAnimal:         document.getElementById('nom-animal').value.trim(),
+    espece:            document.getElementById('espece').value,
+    race:              document.getElementById('race').value.trim(),
+    age:               document.getElementById('age').value.trim(),
+    sexe:              document.getElementById('sexe').value,
+    sterilisation:     document.getElementById('sterilisation').value,
+    dateConsultation:  document.getElementById('date-consult').value,
+    motif:             document.getElementById('motif').value.trim(),
+    comportement:      document.getElementById('comportement').value.trim(),
+    provenance:        document.getElementById('provenance').value,
+    alimentation:      document.getElementById('alimentation').value.trim(),
+    antecedents:       document.getElementById('antecedents').value.trim(),
+    milieu:            document.getElementById('milieu').value.trim(),
+    infosSup:          document.getElementById('infos-sup').value.trim(),
+    infosPost:         document.getElementById('infos-post').value.trim(),
+    observations:      document.getElementById('observations').value.trim(),
+    notesSup:          document.getElementById('notes-sup').value.trim(),
+    osteoG:            osteoG.join(', '),
+    osteoD:            osteoD.join(', '),
+    visceral:          viscArr.join(', '),
+    musculaireD:       muscArrD.join(', '),
+    musculaireG:       muscArrG.join(', '),
+    conseils:          document.getElementById('conseils').value.trim(),
+    prochaineVisite:   document.getElementById('prochaine-visite').value,
+  };
+}
+
+// ── Soumission ──
+function soumettre() {
+  const scriptUrl = getScriptUrl();
+  if (!scriptUrl) {
+    alert('⚠️ URL non configurée.\nVa dans ⚙️ Configuration.');
+    return;
+  }
+
+  const data = collectData();
+  console.log('[Osteo] Envoi vers : ' + scriptUrl.substring(0,60));
+  document.getElementById('spinner').classList.add('show');
+
+  envoyerFetch(scriptUrl, data, function(ok) {
+    document.getElementById('spinner').classList.remove('show');
+    if (ok) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.getElementById('success').classList.add('show');
+      document.getElementById('progress-fill').style.width = '100%';
+    } else {
+      sauvegarderLocalement(data);
+    }
+  });
+}
+
+// ── Envoi fetch (même origine quand servi par Apps Script) ──
+function envoyerFetch(scriptUrl, data, onDone) {
+  const encoded = encodeURIComponent(JSON.stringify(data));
+  const url = scriptUrl + '?data=' + encoded;
+
+  if (url.length > 7500) {
+    console.warn('[Osteo] URL trop longue, envoi JSONP');
+    envoyerJSONP(scriptUrl, data,
+      function() { onDone(true); },
+      function() { onDone(false); }
+    );
+    return;
+  }
+
+  fetch(url)
+    .then(function(resp) { return resp.json(); })
+    .then(function(result) {
+      if (result && result.status === 'ok') {
+        console.log('[Osteo] Enregistrement OK');
+        onDone(true);
+      } else {
+        console.error('[Osteo] Erreur serveur : ' + (result ? result.message : '?'));
+        onDone(false);
+      }
+    })
+    .catch(function(err) {
+      console.error('[Osteo] fetch erreur : ' + err.message);
+      onDone(false);
+    });
+}
+
+// ── Envoi JSONP générique ──
+function envoyerJSONP(scriptUrl, data, onSuccess, onError) {
+  const callbackName = 'osteoCallback_' + Date.now();
+  const encoded = encodeURIComponent(JSON.stringify(data));
+  const url = scriptUrl + '?callback=' + callbackName + '&data=' + encoded;
+
+  // Vérification taille URL : Apps Script limite ~8000 chars
+  if (url.length > 7500) {
+    console.warn('URL trop longue (' + url.length + ' chars) — envoi POST fallback');
+    envoyerPostFallback(scriptUrl, data, onSuccess, onError);
+    return;
+  }
+
+  function cleanup() {
+    if (window[callbackName]) delete window[callbackName];
+    const el = document.getElementById('jsonp-script');
+    if (el) el.remove();
+  }
+
+  const timeout = setTimeout(function() {
+    cleanup();
+    onError && onError();
+  }, 15000);
+
+  window[callbackName] = function(result) {
+    clearTimeout(timeout);
+    cleanup();
+    onSuccess && onSuccess(result);
+  };
+
+  const script = document.createElement('script');
+  script.id = 'jsonp-script';
+  script.src = url;
+  script.onerror = function() {
+    clearTimeout(timeout);
+    cleanup();
+    onError && onError();
+  };
+  document.head.appendChild(script);
+}
+
+// ── Fallback POST (si données trop volumineuses pour JSONP) ──
+async function envoyerPostFallback(scriptUrl, data, onSuccess, onError) {
   try {
-    const dossier  = DriveApp.getFolderById(dossierId);
-    const fichiers = dossier.getFilesByName(nomFichier);
-    if (fichiers.hasNext()) return fichiers.next().getBlob();
+    const resp = await fetch(scriptUrl + '?mode=post', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify(data),
+      redirect: 'follow',
+    });
+    // POST vers Apps Script retourne souvent une redirection opaque en no-cors
+    // On suppose succès si pas d'exception
+    onSuccess && onSuccess({ status: 'ok' });
   } catch(e) {
-    Logger.log("Erreur blob : " + nomFichier);
+    onError && onError();
   }
-  return null;
 }
 
-function obtenirOuCreerDossier(parent, nom) {
-  const existing = parent.getFoldersByName(nom);
-  if (existing.hasNext()) return existing.next();
-  return parent.createFolder(nom);
+function sauvegarderLocalement(data) {
+  const key = 'osteo_backup_' + new Date().getTime();
+  localStorage.setItem(key, JSON.stringify(data));
+  const backups = JSON.parse(localStorage.getItem('osteo_backups') || '[]');
+  backups.push(key);
+  localStorage.setItem('osteo_backups', JSON.stringify(backups));
+  alert('⚠️ Connexion impossible.\nDonnées sauvegardées localement.\nElles seront envoyées à la prochaine ouverture.');
 }
 
-function estFichierG(nom) {
-  const n = nom.toUpperCase();
-  return n.endsWith("_G.PNG") || n.endsWith("G.PNG");
+function nouvelleConsultation() {
+  location.reload();
 }
 
-function doPost(e) {
-  Logger.log("=== doPost appelé ===");
+// ── Configuration ──
+function toggleConfig() {
+  const panel = document.getElementById('config-panel');
+  const isVisible = panel.style.display !== 'none';
+  panel.style.display = isVisible ? 'none' : 'block';
+  if (!isVisible) {
+    const saved = localStorage.getItem('osteo_script_url') || '';
+    document.getElementById('config-url').value = '';
+    document.getElementById('config-status').textContent =
+      saved ? '✅ URL actuelle : ' + saved.substring(0,50) + '...' : '⚠️ Aucune URL configurée';
+  }
+}
+
+function saveConfig() {
+  const url = document.getElementById('config-url').value.trim();
+  if (!url) { alert('Veuillez saisir une URL'); return; }
+  if (!url.startsWith('https://script.google.com')) {
+    alert('L\'URL doit commencer par https://script.google.com'); return;
+  }
+  localStorage.setItem('osteo_script_url', url);
+  document.getElementById('config-status').textContent = '✅ URL enregistrée !';
+  document.getElementById('config-status').style.color = '#4ecdc4';
+  setTimeout(() => toggleConfig(), 1000);
+}
+
+async function testConfig() {
+  const url = document.getElementById('config-url').value.trim();
+  if (!url) { alert('Saisissez d\'abord une URL'); return; }
+  document.getElementById('config-status').textContent = '🔄 Test en cours...';
   try {
-    const data = JSON.parse(e.postData.contents);
-    Logger.log("nomAnimal : " + data.nomAnimal);
-    Logger.log("espece : "    + data.espece);
-    const sheet = SpreadsheetApp.getActiveSpreadsheet()
-                                .getSheetByName(CONFIG.ONGLET_DATA);
-    ecrireLigne(sheet, data);
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "ok" }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch(err) {
-    Logger.log("Erreur doPost : " + err.message);
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "error", message: err.message }))
-      .setMimeType(ContentService.MimeType.JSON);
+    // GET request pour tester (pas de CORS sur GET avec no-cors)
+    const resp = await fetch(url + '?test=1', { mode: 'no-cors' });
+    // Si on arrive ici sans exception, le serveur est joignable
+    document.getElementById('config-status').textContent = '✅ URL joignable — connexion OK !';
+    document.getElementById('config-status').style.color = '#4ecdc4';
+  } catch(e) {
+    document.getElementById('config-status').textContent = '❌ URL non joignable : ' + e.message;
+    document.getElementById('config-status').style.color = '#ff6b6b';
   }
 }
 
-function buildResponse(data, callback) {
-  if (callback) {
-    // Réponse JSONP : le questionnaire HTML appelle ce callback
-    return ContentService
-      .createTextOutput(callback + "(" + JSON.stringify(data) + ");")
-      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+// ── Gestion bannière mise à jour ──
+function verifierMiseAJourEnAttente() {
+  var pendingVersion = localStorage.getItem('osteo_pending_update');
+  if (!pendingVersion) return;
+  var backups = JSON.parse(localStorage.getItem('osteo_backups') || '[]');
+  if (backups.length === 0) {
+    // Plus de backups — appliquer la mise à jour maintenant
+    localStorage.setItem('osteo_version', pendingVersion);
+    localStorage.removeItem('osteo_pending_update');
+    window.location.replace(window.location.href.split('?')[0] + '?v=' + pendingVersion);
+    return;
   }
-  return ContentService
-    .createTextOutput(JSON.stringify(data))
-    .setMimeType(ContentService.MimeType.JSON);
+  // Afficher la bannière
+  var banner = document.getElementById('banner-update');
+  var msg = document.getElementById('banner-msg');
+  msg.textContent = backups.length + ' consultation(s) non envoyée(s). Envoyer avant la mise à jour ?';
+  banner.style.display = 'block';
 }
+
+function envoyerEtMettrAJour() {
+  var scriptUrl = getScriptUrl();
+  if (!scriptUrl) {
+    alert("⚠️ URL non configurée. Configurez d'abord l'URL dans ⚙️.");
+    return;
+  }
+  document.getElementById('banner-update').style.display = 'none';
+  document.getElementById('spinner').classList.add('show');
+  reenvoyerSauvegardes().then(function() {
+    document.getElementById('spinner').classList.remove('show');
+    // Après envoi, appliquer la mise à jour
+    var pendingVersion = localStorage.getItem('osteo_pending_update');
+    if (pendingVersion) {
+      localStorage.setItem('osteo_version', pendingVersion);
+      localStorage.removeItem('osteo_pending_update');
+      window.location.replace(window.location.href.split('?')[0] + '?v=' + pendingVersion);
+    }
+  });
+}
+
+function ignorerMiseAJour() {
+  document.getElementById('banner-update').style.display = 'none';
+}
+
+// Vérifier au démarrage si l'URL est configurée
+// Tenter de réenvoyer les sauvegardes locales
+async function reenvoyerSauvegardes() {
+  const scriptUrl = getScriptUrl();
+  if (!scriptUrl) return;
+  const backups = JSON.parse(localStorage.getItem('osteo_backups') || '[]');
+  if (backups.length === 0) return;
+  let envoyes = 0;
+
+  for (const key of [...backups]) {
+    const dataStr = localStorage.getItem(key);
+    if (!dataStr) continue;
+    let data;
+    try { data = JSON.parse(dataStr); } catch(e) { continue; }
+
+    await new Promise(function(resolve) {
+      envoyerFetch(scriptUrl, data, function(ok) {
+        if (ok) {
+          localStorage.removeItem(key);
+          const remaining = JSON.parse(localStorage.getItem('osteo_backups') || '[]')
+            .filter(k => k !== key);
+          localStorage.setItem('osteo_backups', JSON.stringify(remaining));
+          envoyes++;
+        }
+        resolve();
+      });
+    });
+  }
+
+  if (envoyes > 0) {
+    alert('✅ ' + envoyes + ' consultation(s) sauvegardée(s) localement ont été envoyées !');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const saved = localStorage.getItem('osteo_script_url');
+  if (!saved) {
+    // Afficher automatiquement le panneau config si pas encore configuré
+    setTimeout(() => {
+      document.getElementById('config-panel').style.display = 'block';
+      document.getElementById('config-status').textContent = '⚠️ Première utilisation : saisissez l\'URL Apps Script';
+    }, 500);
+  }
+});
+
+
+// ── Init au chargement ──
+document.addEventListener('DOMContentLoaded', () => {
+  initRadioGroup('civ-group',    'civilite');
+  initRadioGroup('espece-group', 'espece');
+  initRadioGroup('sexe-group',   'sexe');
+  initRadioGroup('steril-group', 'sterilisation');
+  initRadioGroup('prov-group',   'provenance');
+  initRadioGroup('region-group', 'region');
+  initRadioGroup('visite-group', 'prochaine-visite');
+  initAllGrids();
+
+  // Date du jour par défaut
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('date-consult').value = today;
+
+  // Vérifier si une mise à jour est en attente (backups à envoyer)
+  verifierMiseAJourEnAttente();
+
+  // Tenter de réenvoyer les sauvegardes locales
+  setTimeout(reenvoyerSauvegardes, 2000);
+});
+</script>
+</body>
+</html>
